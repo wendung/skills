@@ -36,6 +36,24 @@ The SDK needs the publishable API key of a Wendung project. Before changing code
 
 If the `wendung` MCP server is connected, `list_workspaces` and `list_projects` show what already exists. With write access, `list_api_keys` returns a project's publishable key and `create_project` creates a project and returns its key. Write a returned key to the env file, or to the script tag on sites without a build step, instead of repeating it in chat.
 
+### Temporary project for a user without an account
+
+If the user has no account and no key, and the env file holds no Wendung key yet, offer a temporary project so setup can continue without stopping for sign-up. Ask first: it creates a project on the user's behalf under Wendung's terms (https://wendung.app/legal/terms). If the env file already holds a `pk_` key, use it and don't create another project.
+
+```bash
+curl -sS -X POST https://api.wendung.app/v1/claimable-projects \
+  -H 'Content-Type: application/json' \
+  -d '{"name": "<app name, up to 64 characters>"}'
+```
+
+The `201` response holds `project.publishable_key`, `claim_url`, `expires_at`, `limits`, `status_url` and `message_for_user`:
+
+- Write `project.publishable_key` to the env file like any other key.
+- Show `message_for_user` to the user in chat as written. It contains the claim link. Never write `claim_url` to a file, a commit, or the repository: anyone with the link can claim the project.
+- Until it is claimed, the project accepts browser events from loopback origins only (`localhost` and the other Dev mode origins in [Allowed origins](#allowed-origins)), up to 1,000 events and 1,000 pageviews. It has no secret key, so skip [Server-side events](#server-side-events) until the user has claimed it. Unclaimed projects are deleted with their data after 7 days.
+- After a local test, `GET status_url` returns `events_received`, `pageviews_received` and `last_event_at`. Use it to confirm delivery when the `wendung` MCP server is not connected. Once the project is claimed it returns only `{"claimed": true}`.
+- `429` (too many temporary projects from this network, with `Retry-After`), `503` (none available right now) and `400` (invalid name) end with the sign-up URL. Fall back to the account steps above.
+
 ## Install and initialize
 
 Before testing delivery, allow the app's origins or enable Dev mode as described below. Choose how the app supplies the visitor's consent state and whether pageviews are wanted.
@@ -196,7 +214,7 @@ Set `debug: true` and watch the console. A delivered batch logs `[Wendung] inges
 |---|---|---|
 | `401` | Missing, malformed, or unknown API key | Check the env var reaches the browser bundle and holds the project's `pk_` key. |
 | `403` | The page's origin is not allowed | See [Allowed origins](#allowed-origins). A new project rejects every origin except loopback, which Dev mode accepts for its first 24 hours. |
-| `429` | Monthly event quota used up, or rate limited | Check usage and plan in the dashboard. |
+| `429` | Monthly event quota used up, or rate limited | Check usage and plan in the dashboard. A temporary project at its 1,000-event limit gets `429` until the user claims it through the claim link. |
 | `400` | Invalid payload | Use plain, JSON-serializable `step()` properties with at most 20 top-level keys. Check the response reason for other validation errors. |
 | `413` | Request body exceeds 51,200 bytes (50 KiB) | Reduce properties, traits, or `maxBatchSize`. The SDK does not split batches by bytes. |
 
