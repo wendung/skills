@@ -43,7 +43,7 @@ If the user has no account and no key, and the env file holds no Wendung key yet
 ```bash
 curl -sS -X POST https://api.wendung.app/v1/claimable-projects \
   -H 'Content-Type: application/json' \
-  -d '{"name": "<app name, up to 64 characters>"}'
+  -d '{"name": "<app name, 2 to 64 characters>"}'
 ```
 
 The `201` response holds `project.publishable_key`, `claim_url`, `expires_at`, `limits`, `status_url` and `message_for_user`:
