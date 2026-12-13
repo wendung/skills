@@ -207,6 +207,25 @@ await wendung.step('payment_succeeded', {
 })
 ```
 
+### Agent pageviews
+
+AI agents and crawlers that fetch HTML without running JavaScript never reach the browser SDK. When the user wants to see them in web analytics, report page requests from the server with the same secret key. Needs a version after 0.3.2. Guide: https://docs.wendung.app/guides/agent-traffic.md
+
+- Call `agentPageview()` for `GET` page requests in middleware (Next.js `proxy.ts`, or `middleware.ts` before Next.js 16), and keep it off the response path with `waitUntil`.
+- The SDK sends nothing unless the user agent names a bot, crawler, or agent, so requests from people stay on the server. Static file URLs are skipped.
+- Ingest stores the pageview only for recognized AI agents and AI crawlers and drops other bots with `202`. Stored pageviews appear under **Agents and bots** on the site page and don't count toward the pageview quota.
+- Reports count people by default. A site's settings choose which traffic types its reports include, and the `traffic_type` and `agent` filters of the pageview MCP tools select agent traffic.
+
+```ts
+event.waitUntil(
+  wendung.agentPageview({
+    url: request.url,
+    userAgent: request.headers.get('user-agent'),
+    referrer: request.headers.get('referer'),
+  }),
+)
+```
+
 ## Debugging
 
 Set `debug: true` and watch the console. A delivered batch logs `[Wendung] ingest accepted batch`. `[Wendung - Warning]` messages always log. `Endpoint rejected batch ... with status N; dropping events` means ingest refused the batch and it will not be retried:
