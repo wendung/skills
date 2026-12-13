@@ -129,7 +129,7 @@ Set `trackPageviews: 'auto'` in the initialization above when the user wants agg
 
 Restore the saved choice on later loads and call `setConsent()` from the consent manager. Keep `trackPageviews: true` when the user wants no collection before consent. Do not add a separate `pageviewMode` option.
 
-Pending aggregate collection drops `identify()` and custom events. Pageviews contain origin and pathname, origin-only referrer, timestamps, SDK metadata, and a flag when the browser reports automation. They omit visitor and session IDs, query parameters, fragments, title, and screen size. Ingest retains country and parsed browser, OS, and device type. No IP hash is used to identify visitors. Pathnames can still contain personal information; this mode does not establish a consent exemption.
+Pending aggregate collection drops `identify()` and custom events. Pageviews contain origin and pathname, origin-only referrer, timestamps, SDK metadata, and a flag when the browser reports automation. They omit visitor and session IDs, query parameters, fragments, title, and screen size. Ingest retains country, parsed browser, OS, and device type, the traffic type, and the agent name. No IP hash is used to identify visitors. Pathnames can still contain personal information; this mode does not establish a consent exemption.
 
 Pageview totals include aggregate and consented traffic. Unique visitors, current visitors, sessions, bounce rate, duration, views per session, and entry and exit pages cover consented traffic only. Aggregate views are not estimates of unique visitors. Changing collection settings does not remove earlier visitors from a report's date range.
 
@@ -212,9 +212,9 @@ await wendung.step('payment_succeeded', {
 AI agents and crawlers that fetch HTML without running JavaScript never reach the browser SDK. When the user wants to see them in web analytics, report page requests from the server with the same secret key. Needs a version after 0.3.2. Guide: https://docs.wendung.app/guides/agent-traffic.md
 
 - Call `agentPageview()` for `GET` page requests in middleware (Next.js `proxy.ts`, or `middleware.ts` before Next.js 16), and keep it off the response path with `waitUntil`. On Node.js 18, pass an `id`.
-- The SDK sends nothing unless the user agent names a bot, crawler, or agent, so requests from people stay on the server. Static file URLs are skipped.
+- The SDK sends nothing unless the user agent names a bot, crawler, or agent. Static file URLs are skipped.
 - Ingest stores the pageview only for recognized AI agents and AI crawlers and drops other bots with `202`. Stored pageviews appear under **Agents** and **Bots** on the site page. They count toward a separate agent and bot allowance of the same size as the plan's pageview quota, not toward the pageview quota itself.
-- Reports count people by default. A site's settings choose which traffic types its reports include. The pageview MCP tools also count people by default: to rank agents with `get_pageview_breakdown` and the `agent` dimension, pass the `traffic_type` filter with `ai_agent`, `ai_crawler`, `search_crawler`, and `automation`.
+- Reports count people by default. A site's settings choose which traffic types its reports include. The pageview MCP tools count people by default, or the site's selected traffic types when filtered to one hostname. To rank agents with `get_pageview_breakdown` and the `agent` dimension, pass the `traffic_type` filter with `ai_agent`, `ai_crawler`, `search_crawler`, and `automation`.
 
 ```ts
 event.waitUntil(
