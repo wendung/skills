@@ -213,7 +213,7 @@ AI agents and crawlers that fetch HTML without running JavaScript never reach th
 
 - Call `agentPageview()` for `GET` page requests in middleware (Next.js `proxy.ts`, or `middleware.ts` before Next.js 16), and keep it off the response path with `waitUntil`. On Node.js 18, pass an `id`.
 - The SDK sends nothing unless the user agent names a bot, crawler, or agent, so requests from people stay on the server. Static file URLs are skipped.
-- Ingest stores the pageview only for recognized AI agents and AI crawlers and drops other bots with `202`. Stored pageviews appear under **Agents and bots** on the site page and don't count toward the pageview quota.
+- Ingest stores the pageview only for recognized AI agents and AI crawlers and drops other bots with `202`. Stored pageviews appear under **Agents** and **Bots** on the site page. They count toward a separate agent and bot allowance of the same size as the plan's pageview quota, not toward the pageview quota itself.
 - Reports count people by default. A site's settings choose which traffic types its reports include. The pageview MCP tools also count people by default: to rank agents with `get_pageview_breakdown` and the `agent` dimension, pass the `traffic_type` filter with `ai_agent`, `ai_crawler`, `search_crawler`, and `automation`.
 
 ```ts
