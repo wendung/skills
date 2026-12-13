@@ -52,7 +52,7 @@ The `201` response holds `project.publishable_key`, `claim_url`, `expires_at`, `
 - Write `project.publishable_key` to the env file like any other key.
 - Show `message_for_user` to the user in chat as written. It contains the claim link. Never write `claim_url` to a file, a commit, or the repository: anyone with the link can claim the project.
 - Until it is claimed, the project accepts browser events from loopback origins only (`localhost` and the other Dev mode origins in [Allowed origins](#allowed-origins)), up to 1,000 events and 1,000 pageviews. It has no secret key, so skip [Server-side events](#server-side-events) until the user has claimed it. Unclaimed projects are deleted with their data after 7 days.
-- After a local test, `GET status_url` returns `events_received`, `pageviews_received` and `last_event_at`. Use it to confirm delivery when the `wendung` MCP server is not connected. Once the project is claimed it returns only `{"claimed": true}`.
+- After a local test, `GET status_url` returns `events_received`, `pageviews_received` and `last_event_at`. Use it to confirm delivery when the `wendung` MCP server is not connected. `pageviews_received` counts every pageview, including the ones from an automated browser such as Playwright, which the site page shows under **Bots** instead of **People**. Once the project is claimed it returns only `{"claimed": true}`.
 - `429` (too many temporary projects from this network, with `Retry-After`), `503` (none available right now) and `400` (invalid name) end with the sign-up URL. Fall back to the account steps above.
 
 ## Install and initialize
@@ -212,7 +212,7 @@ await wendung.step('payment_succeeded', {
 AI agents and crawlers that fetch HTML without running JavaScript never reach the browser SDK. When the user wants to see them in web analytics, report page requests from the server with the same secret key. Needs a version after 0.3.2. Guide: https://docs.wendung.app/guides/agent-traffic.md
 
 - Call `agentPageview()` for `GET` page requests in middleware (Next.js `proxy.ts`, or `middleware.ts` before Next.js 16), and keep it off the response path with `waitUntil`. On Node.js 18, pass an `id`.
-- The SDK sends nothing unless the user agent names a bot, crawler, or agent. Static file URLs are skipped.
+- The SDK sends nothing unless the user agent names a bot, crawler, or agent. Static file URLs are skipped. Agent pageviews have their own rate limit bucket, and a `429` is not retried.
 - Ingest stores the pageview only for recognized AI agents and AI crawlers and drops other bots with `202`. Stored pageviews appear under **Agents** and **Bots** on the site page. They count toward a separate agent and bot allowance of the same size as the plan's pageview quota, not toward the pageview quota itself.
 - Reports count people by default. A site's settings choose which traffic types its reports include. The pageview MCP tools count people by default, or the site's selected traffic types when filtered to one hostname. To rank agents with `get_pageview_breakdown` and the `agent` dimension, pass the `traffic_type` filter with `ai_agent`, `ai_crawler`, `search_crawler`, and `automation`.
 
