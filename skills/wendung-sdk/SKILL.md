@@ -52,7 +52,7 @@ The `201` response holds `project.publishable_key`, `claim_url`, `expires_at`, `
 - Write `project.publishable_key` to the env file like any other key.
 - Show `message_for_user` to the user in chat as written. It contains the claim link. Never write `claim_url` to a file, a commit, or the repository: anyone with the link can claim the project.
 - Until it is claimed, the project accepts browser events from loopback origins only (`localhost` and the other Dev mode origins in [Allowed origins](#allowed-origins)), up to 1,000 events and 1,000 pageviews. It has no secret key, so skip [Server-side events](#server-side-events) until the user has claimed it. Unclaimed projects are deleted with their data after 7 days.
-- After a local test, `GET status_url` returns `events_received`, `pageviews_received` and `last_event_at`. Use it to confirm delivery when the `wendung` MCP server is not connected. Once the project is claimed it returns only `{"claimed": true}`.
+- After a local test, `GET status_url` returns `events_received`, `pageviews_received` and `last_event_at`. Use it to confirm delivery when the `wendung` MCP server is not connected. `pageviews_received` counts every pageview, including the ones from an automated browser such as Playwright, which the site page shows under **Bots** instead of **People**. Once the project is claimed it returns only `{"claimed": true}`.
 - `429` (too many temporary projects from this network, with `Retry-After`), `503` (none available right now) and `400` (invalid name) end with the sign-up URL. Fall back to the account steps above.
 
 ## Install and initialize
@@ -95,7 +95,7 @@ Call `init()` once at app startup, client-side, before any other Wendung call. S
 | `flushInterval` | `5000` (ms) | Timer between automatic flushes. Not validated. |
 | `maxBatchSize` | `50` | Effective value clamped to 1–100; the ingest endpoint accepts at most 100 events per request. |
 | `debug` | `false` | Adds `[Wendung]` lifecycle logs. `[Wendung - Warning]` messages always log. |
-| `trackPageviews` | `false` | `false` or omitted disables automatic pageviews. `true` enables full pageviews only with granted consent. `'auto'` enables aggregate pageviews while pending, then full pageviews after consent. Denial stops both. Tracks the initial load and history navigation; aggregate collection ignores changes to only the query string or fragment. Pageviews use the plan's pageview allowance and appear in reports for registered sites. |
+| `trackPageviews` | `false` | `false` or omitted disables automatic pageviews. `true` enables full pageviews only with granted consent. `'auto'` enables aggregate pageviews while pending, then full pageviews after consent. Denial stops both. Tracks the initial load and history navigation; aggregate collection ignores changes to only the query string or fragment. Pageviews use the plan's pageview quota and appear in reports for registered sites. |
 | `consent` | `'granted'` | `'pending'` allows only aggregate pageviews with `trackPageviews: 'auto'`; otherwise it stops collection. It does not read or write browser storage. `'denied'` stops all collection, discards queued events, and removes stored SDK identifiers. The app must pass its saved choice on every load. Script tag: `data-consent="pending"`. |
 
 ### Allowed origins
@@ -129,7 +129,7 @@ Set `trackPageviews: 'auto'` in the initialization above when the user wants agg
 
 Restore the saved choice on later loads and call `setConsent()` from the consent manager. Keep `trackPageviews: true` when the user wants no collection before consent. Do not add a separate `pageviewMode` option.
 
-Pending aggregate collection drops `identify()` and custom events. Pageviews contain origin and pathname, origin-only referrer, timestamps, and SDK metadata. They omit visitor and session IDs, query parameters, fragments, title, and screen size. Ingest retains country and parsed browser, OS, and device type. No IP hash is used to identify visitors. Pathnames can still contain personal information; this mode does not establish a consent exemption.
+Pending aggregate collection drops `identify()` and custom events. Pageviews contain origin and pathname, origin-only referrer, timestamps, SDK metadata, and a flag when the browser reports automation. They omit visitor and session IDs, query parameters, fragments, title, and screen size. Ingest retains country, parsed browser, OS, and device type, the traffic type, and the agent name. No IP hash is used to identify visitors. Pathnames can still contain personal information; this mode does not establish a consent exemption.
 
 Pageview totals include aggregate and consented traffic. Unique visitors, current visitors, sessions, bounce rate, duration, views per session, and entry and exit pages cover consented traffic only. Aggregate views are not estimates of unique visitors. Changing collection settings does not remove earlier visitors from a report's date range.
 
@@ -207,6 +207,25 @@ await wendung.step('payment_succeeded', {
 })
 ```
 
+### Agent pageviews
+
+AI agents and crawlers that fetch HTML without running JavaScript never reach the browser SDK. When the user wants to see them in web analytics, report page requests from the server with the same secret key. Needs a version after 0.3.2. Guide: https://docs.wendung.app/guides/agent-traffic.md
+
+- Call `agentPageview()` for `GET` page requests in middleware (Next.js `proxy.ts`, or `middleware.ts` before Next.js 16), and keep it off the response path with `waitUntil`. On Node.js 18, pass an `id`.
+- The SDK sends nothing unless the user agent names a bot, crawler, or agent. Static file URLs are skipped. Agent pageviews have their own rate limit bucket, and a `429` is not retried.
+- Ingest stores the pageview only for recognized AI agents and AI crawlers and drops other bots with `202`. Stored pageviews appear under **Agents** and **Bots** on the site page. They count toward a separate agent and bot allowance of the same size as the plan's pageview quota, not toward the pageview quota itself.
+- Reports count people by default. A site's settings choose which traffic types its reports include. The pageview MCP tools count people by default, or the site's selected traffic types when filtered to one hostname. To rank agents with `get_pageview_breakdown` and the `agent` dimension, pass the `traffic_type` filter with `ai_agent`, `ai_crawler`, `search_crawler`, and `automation`.
+
+```ts
+event.waitUntil(
+  wendung.agentPageview({
+    url: request.url,
+    userAgent: request.headers.get('user-agent'),
+    referrer: request.headers.get('referer'),
+  }),
+)
+```
+
 ## Debugging
 
 Set `debug: true` and watch the console. A delivered batch logs `[Wendung] ingest accepted batch`. `[Wendung - Warning]` messages always log. `Endpoint rejected batch ... with status N; dropping events` means ingest refused the batch and it will not be retried:
@@ -219,6 +238,6 @@ Set `debug: true` and watch the console. A delivered batch logs `[Wendung] inges
 | `400` | Invalid payload | Use plain, JSON-serializable `step()` properties with at most 20 top-level keys. Check the response reason for other validation errors. |
 | `413` | Request body exceeds 51,200 bytes (50 KiB) | Reduce properties, traits, or `maxBatchSize`. The SDK does not split batches by bytes. |
 
-Re-queuing messages mean a network error or a 5xx response; the batch is retried. `ingest dropped N pageview event(s)` means the plan has no pageview allowance or it is used up. `fetch is unavailable` means an unsupported environment. `[Wendung] Dropped N call(s) made before init()` means `init()` ran after those calls; see the Next.js pattern above. `setConsent(...) was called before init() and dropped` means the app must pass the choice to `init()` as `consent`. With `debug` on, a `step()` that logs no `[Wendung] queued event <name>` line usually means consent is still `'pending'` or `'denied'`.
+Re-queuing messages mean a network error or a 5xx response; the batch is retried. `ingest dropped N pageview event(s)` means the plan has no pageview quota or it is used up. `fetch is unavailable` means an unsupported environment. `[Wendung] Dropped N call(s) made before init()` means `init()` ran after those calls; see the Next.js pattern above. `setConsent(...) was called before init() and dropped` means the app must pass the choice to `init()` as `consent`. With `debug` on, a `step()` that logs no `[Wendung] queued event <name>` line usually means consent is still `'pending'` or `'denied'`.
 
 Verify end-to-end delivery on the project's Events page in the dashboard, or with the `wendung` MCP server's `get_ingest_health` and `get_ingest_logs` tools if it is connected. Full reference: https://docs.wendung.app/configuration/debugging.md
