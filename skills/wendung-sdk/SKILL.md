@@ -193,7 +193,7 @@ Use this when a funnel step happens only on the server: a Stripe webhook, a subs
 - Server steps join browser steps by user ID only. The browser must call `identify()` with the same ID. Anonymous visitors can't receive server steps.
 - `step()` requires the source event's own `id` and `timestamp` so retries are stored once. Timestamps must be within the last 7 days and at most 5 minutes in the future. Names can't start with `$`.
 - `step()` waits for ingest, retries `429`, `5xx`, and network errors up to three attempts, and never throws.
-- A server step counts as test data when the user's most recent browser event before it came from localhost. For a user without browser events it counts as production data, so leave the secret key unset in development or test with a user who signed in on localhost.
+- A server step counts as test data when the user's most recent browser event before it came from localhost. For a user without a browser event in the 35 days before the step it counts as production data, so leave the secret key unset in development or test with a user who signed in on localhost.
 - Server steps skip browser consent. Check the user's consent on the server before sending.
 
 ```ts
