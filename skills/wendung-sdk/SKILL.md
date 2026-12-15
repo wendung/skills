@@ -51,13 +51,13 @@ The `201` response holds `project.publishable_key`, `claim_url`, `expires_at`, `
 
 - Write `project.publishable_key` to the env file like any other key.
 - Show `message_for_user` to the user in chat as written. It contains the claim link. Never write `claim_url` to a file, a commit, or the repository: anyone with the link can claim the project.
-- Until it is claimed, the project accepts browser events from loopback origins only (`localhost` and the other local addresses in [Allowed origins](#allowed-origins)), up to 1,000 events and 1,000 pageviews. It has no secret key, so skip [Server-side events](#server-side-events) until the user has claimed it. Unclaimed projects are deleted with their data after 7 days.
+- Until it is claimed, the project accepts browser events from loopback origins only (`localhost` and the other local addresses in [Allowed origins](#allowed-origins)), up to 1,000 events and 1,000 pageviews. It has no secret key and no test keys, so skip [Server-side events](#server-side-events) until the user has claimed it. Unclaimed projects are deleted with their data after 7 days.
 - After a local test, `GET status_url` returns `events_received`, `pageviews_received` and `last_event_at`. Use it to confirm delivery when the `wendung` MCP server is not connected. `pageviews_received` counts every pageview, including the ones from an automated browser such as Playwright. Once the project is claimed it returns only `{"claimed": true}`.
 - `429` (too many temporary projects from this network, with `Retry-After`), `503` (none available right now) and `400` (invalid name) end with the sign-up URL. Fall back to the account steps above.
 
 ## Install and initialize
 
-Before testing delivery on a hosted address, allow its origin as described below. Localhost works without setup. Choose how the app supplies the visitor's consent state and whether pageviews are wanted.
+Before testing delivery on a hosted address, allow its origin or use a test key as described below. Localhost works without setup. Choose how the app supplies the visitor's consent state and whether pageviews are wanted.
 
 ```bash
 npm install @wendung/sdk
@@ -100,12 +100,12 @@ Call `init()` once at app startup, client-side, before any other Wendung call. S
 
 ### Allowed origins
 
-Ingest accepts events only from origins on the project's allowed origins list. A new project starts with an empty list and rejects every origin with `403` until the user adds it, except localhost. Tell the user this before they test:
+Ingest accepts events only from origins on the project's allowed origins list. A new project starts with an empty list and rejects every origin with `403` until the user adds it, except localhost. Test keys skip the list. Tell the user this before they test:
 
 - Add each production origin under the project's Settings → Allowed origins. An origin is scheme, host, and port only: `https://example.com` and `https://www.example.com` are different origins.
 - Events from local addresses on any port (`localhost`, `*.localhost`, `127.x.x.x`, `[::1]`) are always accepted and count as test data. They stay out of production reports and alerts, and appear when the user picks Environment → Test in the project menu. Don't add localhost to the list unless its events should count as production data. LAN addresses such as `http://192.168.1.20:3000` are not local addresses; use a test key to test from another device.
 - For staging, preview deployments, and other non-production addresses, the user creates a test key under the project's Settings → API keys with Environment set to Test. Test keys start with `pk_test_`, or `sk_test_` for servers. They accept any origin, and everything sent with them is test data. Only the env var changes, not the code. Use test keys on both the browser and the server of an environment. Test data has its own allowance of 10,000 events and 10,000 pageviews per workspace a month and doesn't use the plan's quota. Guide: https://docs.wendung.app/help/test-data.md
-- The analytics MCP tools report production data. To check that events from localhost arrived, use `get_ingest_health` and `get_ingest_logs`, which cover both. The pageview tools count test pageviews when the `traffic_type` filter is `test`.
+- The analytics MCP tools report production data. To check that test events arrived, use `get_ingest_health` and `get_ingest_logs`, which cover both. The pageview tools count test pageviews when the `traffic_type` filter is `test`.
 - Requests with a publishable key and no `Origin` header are rejected, so the browser SDK can't send events from server code, Node scripts, or `curl`. Server code sends steps with a secret key instead. See [Server-side events](#server-side-events).
 - Changes can take a few minutes to reach the ingest endpoint.
 
@@ -236,7 +236,7 @@ Set `debug: true` and watch the console. A delivered batch logs `[Wendung] inges
 | Status | Cause | Fix |
 |---|---|---|
 | `401` | Missing, malformed, or unknown API key | Check the env var reaches the browser bundle and holds the project's `pk_` key. |
-| `403` | The page's origin is not allowed | See [Allowed origins](#allowed-origins). A new project rejects every origin except localhost. |
+| `403` | The page's origin is not allowed | See [Allowed origins](#allowed-origins). A new project rejects every origin except localhost. For staging and previews, use a test key. |
 | `429` | Monthly event quota or Test allowance used up, or rate limited | Check usage and plan in the dashboard. A temporary project at its 1,000-event limit gets `429` until the user claims it through the claim link. |
 | `400` | Invalid payload | Use plain, JSON-serializable `step()` properties with at most 20 top-level keys. Check the response reason for other validation errors. |
 | `413` | Request body exceeds 51,200 bytes (50 KiB) | Reduce properties, traits, or `maxBatchSize`. The SDK does not split batches by bytes. |
