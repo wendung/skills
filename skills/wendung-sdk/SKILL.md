@@ -120,7 +120,7 @@ Every project has two separate sides. Test has its own data, API keys, allowed o
 | Local development | `pk_` or `pk_test_` | `sk_test_` |
 
 - **A local or staging server with a normal `sk_` key sends its steps to Production.** Ingest can't tell where a server runs. Tell the user this whenever you add server steps, and have them create a secret key in Test for those servers.
-- Test starts with a key named Default under Settings → API keys, which starts with `pk_test_`. Test keys work from any origin until the user adds an allowed origin in Test. Only the env var changes, not the code.
+- Test starts with a key named Default under Settings → API keys, which starts with `pk_test_`. Test keys work from any origin until the user adds an allowed origin in Test. Change only the env var, not the code.
 - Use test keys for both the browser and the server of an environment. Steps join only events on the same side.
 - Funnels and dashboards are separate. The user copies them with Copy to Test or Copy to Production in the item's menu.
 - In the MCP tools, Test is a project ID of its own: `list_projects` returns it as `testProjectId`. Pass that ID to any tool to read Test data or to check that local events arrived. The normal project ID covers Production only.
@@ -209,7 +209,7 @@ Use this when a funnel step happens only on the server: a Stripe webhook, a subs
 - Server steps join browser steps by user ID only. The browser must call `identify()` with the same ID. Anonymous visitors can't receive server steps.
 - `step()` requires the source event's own `id` and `timestamp` so retries are stored once. Timestamps must be within the last 7 days and at most 5 minutes in the future. Names can't start with `$`.
 - `step()` waits for ingest, retries `429`, `5xx`, and network errors up to three attempts, and never throws.
-- The key alone decides where a step goes: `sk_` to Production, `sk_test_` to Test. Local and staging servers need an `sk_test_` key, otherwise their steps count in Production. See [Production and Test](#production-and-test).
+- The key decides where a step goes. `sk_` sends it to Production and `sk_test_` sends it to Test. Local and staging servers need an `sk_test_` key, otherwise their steps count in Production. See [Production and Test](#production-and-test).
 - Server steps skip browser consent. Check the user's consent on the server before sending.
 
 ```ts
