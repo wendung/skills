@@ -33,7 +33,7 @@ The SDK needs the publishable API key of a Wendung project. Before changing code
 
 1. **Account.** Sign up at https://dashboard.wendung.app/auth/sign-up, or sign in at https://dashboard.wendung.app/auth/sign-in. A new account must confirm its email address before the dashboard opens.
 2. **Workspace and project.** Projects live in a workspace. If `list_workspaces` or the dashboard shows none, the user creates one in the dashboard first, then a project inside it. The free plan allows one project, two funnels, 10,000 events, and 50,000 pageviews a month.
-3. **API key.** Every project has a key named Default under the project's Settings → API keys. Keys start with `pk_`. They are publishable, not secret: the key ships in the browser bundle, and ingest accepts it only from origins the project allows. The user adds it to the app's env file, or to the script tag on sites without a build step.
+3. **API key.** Every project has a key named Default under the project's Settings → API keys. Keys start with `pk_`. They are publishable, not secret: the key ships in the browser bundle, and ingest accepts it only from origins the project allows and from localhost. For staging and preview deployments, the user can create a test key, which starts with `pk_test_`; see [Allowed origins](#allowed-origins). The user adds it to the app's env file, or to the script tag on sites without a build step.
 
 If the `wendung` MCP server is connected, `list_workspaces` and `list_projects` show what already exists. With write access, `list_api_keys` returns a project's publishable key and `create_project` creates a project and returns its key. Write a returned key to the env file, or to the script tag on sites without a build step, instead of repeating it in chat.
 
@@ -103,7 +103,8 @@ Call `init()` once at app startup, client-side, before any other Wendung call. S
 Ingest accepts events only from origins on the project's allowed origins list. A new project starts with an empty list and rejects every origin with `403` until the user adds it, except localhost. Tell the user this before they test:
 
 - Add each production origin under the project's Settings → Allowed origins. An origin is scheme, host, and port only: `https://example.com` and `https://www.example.com` are different origins.
-- Events from local addresses on any port (`localhost`, `*.localhost`, `127.x.x.x`, `[::1]`) are always accepted and count as test data. They stay out of production reports and alerts, and appear when the user picks Environment → Test in the project menu. Don't add localhost to the list unless its events should count as production data. LAN addresses such as `http://192.168.1.20:3000` are not local addresses; add them to the list to test from another device. Guide: https://docs.wendung.app/help/test-data.md
+- Events from local addresses on any port (`localhost`, `*.localhost`, `127.x.x.x`, `[::1]`) are always accepted and count as test data. They stay out of production reports and alerts, and appear when the user picks Environment → Test in the project menu. Don't add localhost to the list unless its events should count as production data. LAN addresses such as `http://192.168.1.20:3000` are not local addresses; use a test key to test from another device.
+- For staging, preview deployments, and other non-production addresses, the user creates a test key under the project's Settings → API keys with Environment set to Test. Test keys start with `pk_test_`, or `sk_test_` for servers. They accept any origin, and everything sent with them is test data. Only the env var changes, not the code. Use test keys on both the browser and the server of an environment. Test data has its own allowance of 10,000 events and 10,000 pageviews per workspace a month and doesn't use the plan's quota. Guide: https://docs.wendung.app/help/test-data.md
 - The analytics MCP tools report production data. To check that events from localhost arrived, use `get_ingest_health` and `get_ingest_logs`, which cover both. The pageview tools count test pageviews when the `traffic_type` filter is `test`.
 - Requests with a publishable key and no `Origin` header are rejected, so the browser SDK can't send events from server code, Node scripts, or `curl`. Server code sends steps with a secret key instead. See [Server-side events](#server-side-events).
 - Changes can take a few minutes to reach the ingest endpoint.
@@ -193,7 +194,7 @@ Use this when a funnel step happens only on the server: a Stripe webhook, a subs
 - Server steps join browser steps by user ID only. The browser must call `identify()` with the same ID. Anonymous visitors can't receive server steps.
 - `step()` requires the source event's own `id` and `timestamp` so retries are stored once. Timestamps must be within the last 7 days and at most 5 minutes in the future. Names can't start with `$`.
 - `step()` waits for ingest, retries `429`, `5xx`, and network errors up to three attempts, and never throws.
-- A server step counts as test data when the user's most recent browser event before it came from localhost. For a user without a browser event in the 35 days before the step it counts as production data, so leave the secret key unset in development or test with a user who signed in on localhost.
+- Everything sent with a secret test key (`sk_test_`) is test data. Use one in development and staging. With a production secret key, a step counts as test data only when the user's most recent browser event in the 35 days before it came from localhost with a production key; otherwise it counts as production data.
 - Server steps skip browser consent. Check the user's consent on the server before sending.
 
 ```ts
@@ -236,7 +237,7 @@ Set `debug: true` and watch the console. A delivered batch logs `[Wendung] inges
 |---|---|---|
 | `401` | Missing, malformed, or unknown API key | Check the env var reaches the browser bundle and holds the project's `pk_` key. |
 | `403` | The page's origin is not allowed | See [Allowed origins](#allowed-origins). A new project rejects every origin except localhost. |
-| `429` | Monthly event quota used up, or rate limited | Check usage and plan in the dashboard. A temporary project at its 1,000-event limit gets `429` until the user claims it through the claim link. |
+| `429` | Monthly event quota or Test allowance used up, or rate limited | Check usage and plan in the dashboard. A temporary project at its 1,000-event limit gets `429` until the user claims it through the claim link. |
 | `400` | Invalid payload | Use plain, JSON-serializable `step()` properties with at most 20 top-level keys. Check the response reason for other validation errors. |
 | `413` | Request body exceeds 51,200 bytes (50 KiB) | Reduce properties, traits, or `maxBatchSize`. The SDK does not split batches by bytes. |
 
